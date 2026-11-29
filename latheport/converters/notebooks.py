@@ -5,6 +5,7 @@ import base64
 import html
 import json
 from pathlib import Path
+from urllib.parse import quote
 
 from ..errors import ConversionError
 from ..registry import converter
@@ -61,6 +62,22 @@ def _outputs(cell: dict, as_html: bool) -> list[str]:
     return parts
 
 
+def _with_attachments(cell: dict, source: str) -> str:
+    """Turn a Markdown cell's attachment: references into the pictures' data URIs."""
+    for name, data in (cell.get("attachments") or {}).items():
+        image = next((m for m in ("image/png", "image/jpeg", "image/gif", "image/svg+xml") if m in data), None)
+        if image is None:
+            continue
+        value = _text(data[image]).replace("\n", "")
+        if image == "image/svg+xml":
+            uri = "data:image/svg+xml;base64," + base64.b64encode(value.encode()).decode()
+        else:
+            uri = f"data:{image};base64,{value}"
+        for ref in (name, quote(name)):
+            source = source.replace(f"attachment:{ref}", uri)
+    return source
+
+
 def notebook_markdown(src: Path) -> str:
     cells, lang = _load(src)
     blocks = []
@@ -68,7 +85,7 @@ def notebook_markdown(src: Path) -> str:
         source = _text(cell.get("source", cell.get("input", ""))).rstrip()
         kind = cell.get("cell_type")
         if kind == "markdown":
-            blocks.append(source)
+            blocks.append(_with_attachments(cell, source))
         elif kind == "code":
             if source:
                 blocks.append(f"```{lang}\n{source}\n```")
@@ -92,7 +109,7 @@ def ipynb_to_html(src: Path, dst: Path, src_fmt: str, dst_fmt: str) -> None:
         source = _text(cell.get("source", cell.get("input", ""))).rstrip()
         kind = cell.get("cell_type")
         if kind == "markdown":
-            body.append(markdown.markdown(source, extensions=["extra", "sane_lists"]))
+            body.append(markdown.markdown(_with_attachments(cell, source), extensions=["extra", "sane_lists"]))
         elif kind == "code":
             if source:
                 body.append(f'<pre><code class="language-{lang}">{html.escape(source)}</code></pre>')
