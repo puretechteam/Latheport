@@ -4,6 +4,7 @@ cells as code blocks, and their saved outputs (text, tables, pictures) below the
 import base64
 import html
 import json
+import re
 from pathlib import Path
 from urllib.parse import quote
 
@@ -68,13 +69,14 @@ def _with_attachments(cell: dict, source: str) -> str:
         image = next((m for m in ("image/png", "image/jpeg", "image/gif", "image/svg+xml") if m in data), None)
         if image is None:
             continue
-        value = _text(data[image]).replace("\n", "")
+        raw = _text(data[image])
         if image == "image/svg+xml":
-            uri = "data:image/svg+xml;base64," + base64.b64encode(value.encode()).decode()
+            uri = "data:image/svg+xml;base64," + base64.b64encode(raw.encode()).decode()
         else:
-            uri = f"data:{image};base64,{value}"
-        for ref in (name, quote(name)):
-            source = source.replace(f"attachment:{ref}", uri)
+            uri = f"data:{image};base64,{raw.replace(chr(10), '')}"
+        for ref in dict.fromkeys((name, quote(name))):
+            pattern = rf"attachment:{re.escape(ref)}(?=(?:[\s)\"'>]|$))"
+            source = re.sub(pattern, lambda _: uri, source)
     return source
 
 

@@ -56,4 +56,19 @@ def test_html_page_embeds_the_attachment(tmp_path):
     }, "source": ["![diagram](attachment:diagram.png)"]})
     dst = tmp_path / "out.html"
     notebooks.ipynb_to_html(src, dst, "ipynb", "html")
-    assert '<img src="data:image/png;base64,' in dst.read_text(encoding="utf-8")
+    assert '<img alt="diagram" src="data:image/png;base64,' in dst.read_text(encoding="utf-8")
+
+
+def test_multiline_svg_and_prefix_collision(tmp_path):
+    multiline_svg = '<svg\nxmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>'
+    expected_svg = "data:image/svg+xml;base64," + base64.b64encode(multiline_svg.encode()).decode()
+    src = _notebook(tmp_path, {"cell_type": "markdown", "metadata": {}, "attachments": {
+        "vector.svg": {"image/svg+xml": multiline_svg},
+        "image.png": {"image/png": PNG},
+    }, "source": ["![v](attachment:vector.svg)\n",
+                  "![exact](attachment:image.png)\n",
+                  "![longer](attachment:image.png.extra)\n"]})
+    md = notebooks.notebook_markdown(src)
+    assert f"![v]({expected_svg})" in md
+    assert f"![exact](data:image/png;base64,{PNG})" in md
+    assert "![longer](attachment:image.png.extra)" in md
