@@ -65,10 +65,15 @@ def test_multiline_svg_and_prefix_collision(tmp_path):
     src = _notebook(tmp_path, {"cell_type": "markdown", "metadata": {}, "attachments": {
         "vector.svg": {"image/svg+xml": multiline_svg},
         "image.png": {"image/png": PNG},
+        "a+b.png": {"image/png": PNG},
     }, "source": ["![v](attachment:vector.svg)\n",
                   "![exact](attachment:image.png)\n",
-                  "![longer](attachment:image.png.extra)\n"]})
+                  "![longer](attachment:image.png.extra)\n",
+                  "![lower](attachment:a%2bb.png)\n",
+                  "![upper](attachment:a%2Bb.png)\n"]})
     md = notebooks.notebook_markdown(src)
     assert f"![v]({expected_svg})" in md
     assert f"![exact](data:image/png;base64,{PNG})" in md
     assert "![longer](attachment:image.png.extra)" in md
+    assert f"![lower](data:image/png;base64,{PNG})" in md
+    assert f"![upper](data:image/png;base64,{PNG})" in md

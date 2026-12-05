@@ -6,7 +6,7 @@ import html
 import json
 import re
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import unquote
 
 from ..errors import ConversionError
 from ..registry import converter
@@ -65,6 +65,7 @@ def _outputs(cell: dict, as_html: bool) -> list[str]:
 
 def _with_attachments(cell: dict, source: str) -> str:
     """Turn a Markdown cell's attachment: references into the pictures' data URIs."""
+    uris: dict[str, str] = {}
     for name, data in (cell.get("attachments") or {}).items():
         image = next((m for m in ("image/png", "image/jpeg", "image/gif", "image/svg+xml") if m in data), None)
         if image is None:
@@ -74,10 +75,14 @@ def _with_attachments(cell: dict, source: str) -> str:
             uri = "data:image/svg+xml;base64," + base64.b64encode(raw.encode()).decode()
         else:
             uri = f"data:{image};base64,{raw.replace(chr(10), '')}"
-        for ref in dict.fromkeys((name, quote(name))):
-            pattern = rf"attachment:{re.escape(ref)}(?=(?:[\s)\"'>]|$))"
-            source = re.sub(pattern, lambda _: uri, source)
-    return source
+        uris[name] = uri
+    if not uris:
+        return source
+    return re.sub(
+        r"attachment:([^\s)\"'>]+)",
+        lambda m: uris.get(m.group(1)) or uris.get(unquote(m.group(1))) or m.group(0),
+        source,
+    )
 
 
 def notebook_markdown(src: Path) -> str:
